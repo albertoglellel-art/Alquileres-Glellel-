@@ -200,7 +200,7 @@
     expandedId: null,
     confirmDeleteId: null,
     mostrarForm: false,
-    nuevo: { nombre: '', propiedad: '', monto: '', conFactura: false, fechaIngreso: '', fechaFinContrato: '', tipoAjuste: '', ajusteCadaMeses: '', ultimoAjuste: '', porcentajeFijo: '' },
+    nuevo: { nombre: '', propiedad: '', monto: '', conFactura: false, fechaIngreso: '', fechaFinContrato: '', tipoAjuste: '', ajusteCadaMeses: '', ultimoAjuste: '', porcentajeFijo: '', indiceIPC: 'nacional' },
     editBuffer: {},
     historialAbierto: null,
     busqueda: '',
@@ -432,6 +432,8 @@
 
   // ---------- Aumentos (IPC, ICL o porcentaje fijo) ----------
   var TIPOS_AJUSTE = { ipc: 'IPC', icl: 'ICL', fijo: 'Porcentaje fijo' };
+  var INDICES_IPC = { nacional: 'IPC nacional (INDEC)', neuquen: 'IPC Neuquen' };
+  function indiceIPC(t) { return t.indiceIPC === 'neuquen' ? 'neuquen' : 'nacional'; }
   function tipoAjuste(t) {
     // Los alquileres cargados antes de tener tipo eran todos por IPC
     return t.tipoAjuste || (Number(t.ajusteCadaMeses) ? 'ipc' : '');
@@ -461,6 +463,7 @@
     var tipo = tipoAjuste(t);
     var cada = 'cada ' + t.ajusteCadaMeses + ' meses';
     if (tipo === 'fijo') return formatPct(Number(t.porcentajeFijo) || 0) + '% ' + cada;
+    if (tipo === 'ipc') return (indiceIPC(t) === 'neuquen' ? 'IPC Neuquen ' : 'IPC ') + cada;
     return (TIPOS_AJUSTE[tipo] || '') + ' ' + cada;
   }
   // Meses de IPC que se usan: los ultimos publicados antes del aumento.
@@ -501,7 +504,8 @@
     if (tipo === 'ipc') {
       var factor = 1, completos = true;
       var meses = mesesIPC(desde, Number(t.ajusteCadaMeses) || 0).map(function (m) {
-        var auto = variacionIPC(m);
+        // El IPC nacional se trae solo; el de Neuquen se carga a mano
+        var auto = indiceIPC(t) === 'nacional' ? variacionIPC(m) : null;
         var str = v['ipc-' + m] != null ? v['ipc-' + m] : (auto != null ? numeroDecimalTexto(auto) : '');
         if (String(str).trim() === '') completos = false;
         else factor *= 1 + parseMonto(str) / 100;
@@ -533,15 +537,15 @@
     var pct = calc.pct;
     var base = montoBaseAjuste(t, desde);
     var nuevo = Math.round(base * (1 + pct / 100));
-    if (!confirm('Aplicar aumento de ' + formatPct(pct) + '% (' + TIPOS_AJUSTE[calc.tipo] + ') a ' + etiquetaInquilino(t) + '?\n' + formatARS(base) + ' -> ' + formatARS(nuevo) + ' desde ' + formatMonthLabel(desde) + '.')) return;
+    if (!confirm('Aplicar aumento de ' + formatPct(pct) + '% (' + (calc.tipo === 'ipc' ? INDICES_IPC[indiceIPC(t)] : TIPOS_AJUSTE[calc.tipo]) + ') a ' + etiquetaInquilino(t) + '?\n' + formatARS(base) + ' -> ' + formatARS(nuevo) + ' desde ' + formatMonthLabel(desde) + '.')) return;
     var detalle = calc.tipo === 'ipc'
-      ? calc.meses.map(function (m) { return formatMonthLabel(m.mes) + ' ' + m.valor + '%'; }).join(', ')
+      ? INDICES_IPC[indiceIPC(t)] + ': ' + calc.meses.map(function (m) { return formatMonthLabel(m.mes) + ' ' + m.valor + '%'; }).join(', ')
       : (calc.tipo === 'icl' ? 'ICL ' + calc.ini + ' -> ' + calc.fin : formatPct(pct) + '% fijo');
     state.inquilinos = state.inquilinos.map(function (x) {
       if (x.id !== id) return x;
       return Object.assign({}, x, {
         ultimoAjuste: desde,
-        ajustes: (x.ajustes || []).concat([{ desde: desde, monto: nuevo, pct: Math.round(pct * 100) / 100, tipo: calc.tipo, detalle: detalle, fecha: hoyISO(), por: primerNombre() }])
+        ajustes: (x.ajustes || []).concat([{ desde: desde, monto: nuevo, pct: Math.round(pct * 100) / 100, tipo: calc.tipo, indice: calc.tipo === 'ipc' ? indiceIPC(t) : null, detalle: detalle, fecha: hoyISO(), por: primerNombre() }])
       });
     });
     state.meses = Object.assign({}, state.meses);
@@ -737,7 +741,8 @@
       tipoAjuste: inquilino ? tipoAjuste(inquilino) : '',
       ajusteCadaMeses: inquilino && inquilino.ajusteCadaMeses ? String(inquilino.ajusteCadaMeses) : '',
       ultimoAjuste: (inquilino && inquilino.ultimoAjuste) || '',
-      porcentajeFijo: inquilino && Number(inquilino.porcentajeFijo) ? numeroDecimalTexto(inquilino.porcentajeFijo) : ''
+      porcentajeFijo: inquilino && Number(inquilino.porcentajeFijo) ? numeroDecimalTexto(inquilino.porcentajeFijo) : '',
+      indiceIPC: inquilino ? indiceIPC(inquilino) : 'nacional'
     };
     state.expandedId = state.expandedId === fila.id ? null : fila.id;
     state.confirmDeleteId = null;
@@ -775,7 +780,8 @@
         tipoAjuste: buf.tipoAjuste || '',
         ajusteCadaMeses: buf.tipoAjuste ? (Number(buf.ajusteCadaMeses) || 0) : 0,
         ultimoAjuste: buf.ultimoAjuste || '',
-        porcentajeFijo: buf.tipoAjuste === 'fijo' ? (parseMonto(buf.porcentajeFijo) || 0) : 0
+        porcentajeFijo: buf.tipoAjuste === 'fijo' ? (parseMonto(buf.porcentajeFijo) || 0) : 0,
+        indiceIPC: buf.indiceIPC === 'neuquen' ? 'neuquen' : 'nacional'
       });
     });
     guardarDatos();
@@ -842,6 +848,7 @@
       tipoAjuste: state.nuevo.tipoAjuste || '',
       ajusteCadaMeses: state.nuevo.tipoAjuste ? (Number(state.nuevo.ajusteCadaMeses) || 0) : 0,
       porcentajeFijo: state.nuevo.tipoAjuste === 'fijo' ? (parseMonto(state.nuevo.porcentajeFijo) || 0) : 0,
+      indiceIPC: state.nuevo.indiceIPC === 'neuquen' ? 'neuquen' : 'nacional',
       ultimoAjuste: state.nuevo.ultimoAjuste || (state.nuevo.fechaIngreso ? state.nuevo.fechaIngreso.slice(0, 7) : '')
     };
     state.inquilinos = state.inquilinos.concat([nuevoInquilino]);
@@ -855,7 +862,7 @@
       state.meses[k][id] = Object.assign({}, nextRm[id]);
     });
     guardarDatos();
-    state.nuevo = { nombre: '', propiedad: '', monto: '', conFactura: false, fechaIngreso: '', fechaFinContrato: '', tipoAjuste: '', ajusteCadaMeses: '', ultimoAjuste: '', porcentajeFijo: '' };
+    state.nuevo = { nombre: '', propiedad: '', monto: '', conFactura: false, fechaIngreso: '', fechaFinContrato: '', tipoAjuste: '', ajusteCadaMeses: '', ultimoAjuste: '', porcentajeFijo: '', indiceIPC: 'nacional' };
     state.mostrarForm = false;
     render();
   }
@@ -1102,7 +1109,7 @@
   function renderCamposAjuste(scope, idAttr, valores, focusPrefix) {
     var tipo = valores.tipoAjuste || '';
     var tipos = [['', 'Sin aumento'], ['ipc', 'IPC'], ['icl', 'ICL'], ['fijo', 'Porcentaje fijo']];
-    var frecuencias = [['', 'Elegir...'], ['3', 'Cada 3 meses'], ['4', 'Cada 4 meses'], ['6', 'Cada 6 meses'], ['12', 'Cada 12 meses']];
+    var frecuencias = [['', 'Elegir...'], ['1', 'Todos los meses'], ['2', 'Cada 2 meses'], ['3', 'Cada 3 meses'], ['4', 'Cada 4 meses'], ['6', 'Cada 6 meses'], ['12', 'Cada 12 meses']];
     var cada = String(valores.ajusteCadaMeses || '');
     function select(field, opciones, actual) {
       return '<select data-scope="' + scope + '"' + idAttr + ' data-field="' + field + '" data-focus-key="' + focusPrefix + field + '">' +
@@ -1116,6 +1123,9 @@
     if (tipo) {
       html += '    <div class="field-2col">';
       html += '      <div><div class="field-label">Ultimo aumento</div><input type="month" placeholder="AAAA-MM" value="' + escapeHtml(valores.ultimoAjuste || '') + '" data-scope="' + scope + '"' + idAttr + ' data-field="ultimoAjuste" data-focus-key="' + focusPrefix + 'ultimoAjuste"></div>';
+      if (tipo === 'ipc') {
+        html += '      <div><div class="field-label">Indice</div>' + select('indiceIPC', [['nacional', 'Nacional (INDEC)'], ['neuquen', 'Neuquen']], valores.indiceIPC === 'neuquen' ? 'neuquen' : 'nacional') + '</div>';
+      }
       if (tipo === 'fijo') {
         html += '      <div><div class="field-label">Porcentaje</div><input type="text" inputmode="decimal" placeholder="% (ej: 10)" value="' + escapeHtml(valores.porcentajeFijo || '') + '" data-scope="' + scope + '"' + idAttr + ' data-field="porcentajeFijo" data-focus-key="' + focusPrefix + 'porcentajeFijo"></div>';
       }
@@ -1187,16 +1197,19 @@
     var base = montoBaseAjuste(t, desde);
     var html = '<div class="calc-aumento">';
     if (calc.tipo === 'ipc') {
-      if (state.ipcEstado === 'cargando') {
+      var esNeuquen = indiceIPC(t) === 'neuquen';
+      if (esNeuquen) {
+        html += '<div class="iva-hint">IPC Neuquen: carga la variacion mensual de cada mes que publica la Direccion Provincial de Estadistica y Censos de Neuquen.</div>';
+      } else if (state.ipcEstado === 'cargando') {
         html += '<div class="iva-hint">Buscando el IPC del INDEC...</div>';
       } else {
-        html += '<div class="iva-hint">Variacion mensual del IPC (INDEC) de cada mes. Revisala con lo que publico el INDEC y corregila si hace falta.</div>';
+        html += '<div class="iva-hint">Variacion mensual del IPC nacional (INDEC) de cada mes. Revisala con lo que publico el INDEC y corregila si hace falta.</div>';
       }
       calc.meses.forEach(function (m) {
         html += '<div class="ipc-mes"><span>' + escapeHtml(formatMonthLabel(m.mes)) + '</span>' + inputAumento(t, 'ipc-' + m.mes, m.valor, '%') + '<span>%</span></div>';
       });
       var faltan = calc.meses.filter(function (m) { return m.auto == null; }).length;
-      if (state.ipcEstado !== 'cargando' && faltan > 0) {
+      if (!esNeuquen && state.ipcEstado !== 'cargando' && faltan > 0) {
         html += '<div class="iva-hint">' + (state.ipcEstado === 'error' ? 'No pude traer el IPC automaticamente.' : 'Algun mes todavia no esta publicado o la fuente esta atrasada.') + ' Completa a mano los que faltan.</div>';
       }
     } else if (calc.tipo === 'icl') {
@@ -1244,6 +1257,62 @@
     html += '  </div>';
     html += '</div>';
     return html;
+  }
+
+  function renderAtencion(filas) {
+    var vencidos = filas.filter(function (f) { return f.estado === 'vencido'; });
+    var contratos = [];
+    state.inquilinos.forEach(function (t) {
+      var d = diasHasta(t.fechaFinContrato);
+      if (d !== null && d <= 60) contratos.push({ nombre: etiquetaInquilino(t), dias: d });
+    });
+    contratos.sort(function (a, b) { return a.dias - b.dias; });
+    if (!vencidos.length && !contratos.length) return '';
+    var html = '    <div class="atencion"><div class="atencion-t">Atencion</div>';
+    if (vencidos.length) {
+      html += '<div class="atencion-item" style="color:var(--vencido)">Vencidos: ' + vencidos.map(function (f) { return escapeHtml(etiquetaInquilino(f)); }).join(', ') + '</div>';
+    }
+    contratos.slice(0, 4).forEach(function (c) {
+      html += '<div class="atencion-item" style="color:' + (c.dias < 15 ? 'var(--vencido)' : 'var(--pendiente)') + '">' + escapeHtml(c.nombre) + ': ' +
+        (c.dias < 0 ? 'contrato vencido' : (c.dias === 0 ? 'contrato vence hoy' : 'contrato vence en ' + c.dias + ' dias')) + '</div>';
+    });
+    if (contratos.length > 4) html += '<div class="atencion-item" style="color:var(--ink-muted)">y ' + (contratos.length - 4) + ' contratos mas</div>';
+    return html + '</div>\n';
+  }
+
+  function renderGrafico() {
+    var N = 8;
+    var hist = {};
+    historicoMensual().forEach(function (d) { hist[d.mes] = d; });
+    var meses = [];
+    for (var i = N - 1; i >= 0; i--) meses.push(addMonths(state.mesActual, -i));
+    var datos = meses.map(function (k) {
+      var d = hist[k];
+      var cobrado = d ? d.totalCobrado : 0;
+      var total = d ? d.totalCobrado + d.totalPendiente : 0;
+      return { mes: k, cobrado: cobrado, total: total };
+    });
+    var max = Math.max.apply(null, datos.map(function (d) { return d.total; }));
+    if (!(max > 0)) return '';
+    var W = 320, H = 130, top = 16, bottom = 22, ph = H - top - bottom, bw = W / N;
+    var svg = '<svg class="grafico-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Cobrado contra total a cobrar de los ultimos ' + N + ' meses">';
+    datos.forEach(function (d, idx) {
+      var x = idx * bw + bw * 0.14, w = bw * 0.72;
+      var ht = d.total / max * ph, hc = Math.min(d.cobrado, d.total) / max * ph;
+      var sel = d.mes === state.mesActual;
+      var corto = (d.total >= 1000000 ? (d.total / 1000000).toFixed(1).replace('.0', '').replace('.', ',') + 'M' : Math.round(d.total / 1000) + 'k');
+      // Solo se puede tocar un mes con datos: abrir uno vacio lo crearia con todos los alquileres impagos
+      svg += '<g' + (state.meses[d.mes] ? ' data-action="ir-mes" data-mes="' + d.mes + '"' : '') + ' class="gbar' + (sel ? ' gsel' : '') + '"><title>' + escapeHtml(formatMonthLabel(d.mes) + ': cobrado ' + formatARS(d.cobrado) + ' de ' + formatARS(d.total)) + '</title>';
+      svg += '<rect x="' + (idx * bw) + '" y="0" width="' + bw + '" height="' + H + '" fill="transparent"/>';
+      if (d.total > 0) {
+        svg += '<rect class="gtotal" x="' + x.toFixed(1) + '" y="' + (top + ph - ht).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + ht.toFixed(1) + '" rx="2"/>';
+        svg += '<rect class="gcobrado" x="' + x.toFixed(1) + '" y="' + (top + ph - hc).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + hc.toFixed(1) + '" rx="2"/>';
+        svg += '<text class="gval" x="' + (idx * bw + bw / 2).toFixed(1) + '" y="' + (top + ph - ht - 4).toFixed(1) + '" text-anchor="middle">' + corto + '</text>';
+      }
+      svg += '<text class="glab" x="' + (idx * bw + bw / 2).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="middle">' + MESES_NOMBRE[Number(d.mes.split('-')[1]) - 1].slice(0, 3) + '</text></g>';
+    });
+    svg += '</svg>';
+    return '<div class="grafico"><div class="grafico-t">Ultimos ' + N + ' meses <span class="leyenda"><i class="lg lg-cob"></i>cobrado <i class="lg lg-tot"></i>a cobrar</span></div>' + svg + '</div>';
   }
 
   function renderApp() {
@@ -1309,20 +1378,36 @@
     html += '      <button type="button" class="icon-btn" data-action="mes-next" aria-label="Mes siguiente">' + ICON_CHEVRON_RIGHT + '</button>';
     html += '    </div>';
     if (state.mostrarCalendario) html += renderCalendarioPicker();
+    var pctCobrado = totales.totalACobrar > 0 ? Math.round((totales.totalCobrado / totales.totalACobrar) * 100) : 0;
+    var cuentas = { pagado: 0, parcial: 0, pendiente: 0, vencido: 0 };
+    filas.forEach(function (f) { cuentas[f.estado] = (cuentas[f.estado] || 0) + 1; });
+    html += '    <div class="dash-hero">';
+    html += '      <button type="button" class="stat-btn hero-btn' + (state.filtroEstado === 'pendiente' ? ' stat-btn-activo' : '') + '" data-action="filtrar-estado" data-filtro="pendiente">';
+    html += '        <div class="stat-label">Falta cobrar</div><div class="hero-value" style="color:' + (totales.totalPendiente > 0 ? 'var(--vencido)' : 'var(--pagado)') + '">' + (totales.totalPendiente > 0 || filas.length === 0 ? formatARS(totales.totalPendiente) : 'Todo cobrado') + '</div>';
+    html += '      </button>';
+    html += '    </div>';
+    html += '    <div class="progreso-bar-track"><div class="progreso-bar-fill" style="width:' + pctCobrado + '%"></div></div>';
+    html += '    <div class="progreso-label">' + pctCobrado + '% cobrado este mes</div>';
     html += '    <div class="stats">';
     html += '      <button type="button" class="stat-btn' + (!state.filtroEstado ? ' stat-btn-activo' : '') + '" data-action="filtrar-estado" data-filtro="">';
-    html += '        <div class="stat-label">A cobrar</div><div class="stat-value" style="color:var(--ink)">' + formatARS(totales.totalACobrar) + '</div>';
+    html += '        <div class="stat-label">A cobrar (todos)</div><div class="stat-value" style="color:var(--ink)">' + formatARS(totales.totalACobrar) + '</div>';
     html += '      </button>';
     html += '      <button type="button" class="stat-btn' + (state.filtroEstado === 'pagado' ? ' stat-btn-activo' : '') + '" data-action="filtrar-estado" data-filtro="pagado">';
     html += '        <div class="stat-label">Cobrado</div><div class="stat-value" style="color:var(--pagado)">' + formatARS(totales.totalCobrado) + '</div>';
     html += '      </button>';
-    html += '      <button type="button" class="stat-btn' + (state.filtroEstado === 'pendiente' ? ' stat-btn-activo' : '') + '" data-action="filtrar-estado" data-filtro="pendiente">';
-    html += '        <div class="stat-label">Pendiente</div><div class="stat-value" style="color:' + (totales.totalPendiente > 0 ? 'var(--vencido)' : 'var(--ink-muted)') + '">' + formatARS(totales.totalPendiente) + '</div>';
-    html += '      </button>';
     html += '    </div>';
-    var pctCobrado = totales.totalACobrar > 0 ? Math.round((totales.totalCobrado / totales.totalACobrar) * 100) : 0;
-    html += '    <div class="progreso-bar-track"><div class="progreso-bar-fill" style="width:' + pctCobrado + '%"></div></div>';
-    html += '    <div class="progreso-label">' + pctCobrado + '% cobrado este mes</div>';
+    if (filas.length > 0) {
+      var chips = [];
+      if (cuentas.pagado) chips.push('<span class="cnt cnt-pagado">' + cuentas.pagado + ' pagado' + (cuentas.pagado > 1 ? 's' : '') + '</span>');
+      if (cuentas.parcial) chips.push('<span class="cnt cnt-parcial">' + cuentas.parcial + ' parcial' + (cuentas.parcial > 1 ? 'es' : '') + '</span>');
+      if (cuentas.pendiente) chips.push('<span class="cnt cnt-pendiente">' + cuentas.pendiente + ' pendiente' + (cuentas.pendiente > 1 ? 's' : '') + '</span>');
+      if (cuentas.vencido) chips.push('<span class="cnt cnt-vencido">' + cuentas.vencido + ' vencido' + (cuentas.vencido > 1 ? 's' : '') + '</span>');
+      html += '    <div class="cuentas-row">' + chips.join('') + '</div>';
+    }
+    if (state.filtroEstado) {
+      html += '    <div class="filtro-activo">Mostrando: ' + (state.filtroEstado === 'pagado' ? 'solo cobrados' : 'solo lo que falta cobrar') + ' <button type="button" class="link-btn" data-action="filtrar-estado" data-filtro="">ver todos</button></div>';
+    }
+    html += renderAtencion(filas);
     var netoMes = filas.reduce(function (s, f) { return s + (Number(f.monto) || 0); }, 0);
     var ivaMes = filas.filter(function (f) { return f.conFactura; }).reduce(function (s, f) { return s + (Number(f.monto) || 0) * 0.21; }, 0);
     if (ivaMes > 0) {
@@ -1331,7 +1416,8 @@
     var anioActual = state.mesActual.split('-')[0];
     var totAnio = totalesAnio(anioActual);
     html += '    <div class="anio-resumen">Acumulado ' + anioActual + ': <strong style="color:var(--pagado)">' + formatARS(totAnio.totalCobrado) + '</strong> cobrados</div>';
-    html += '    <button type="button" class="historial-toggle" style="margin-top:10px" data-action="toggle-historico">' + (state.mostrarHistorico ? 'Ocultar historico mensual' : 'Ver historico mensual') + '</button>';
+    html += '    ' + renderGrafico();
+    html += '    <button type="button" class="historial-toggle" style="margin-top:10px" data-action="toggle-historico">' + (state.mostrarHistorico ? 'Ocultar detalle por mes' : 'Ver detalle por mes') + '</button>';
     if (state.mostrarHistorico) html += renderHistorico();
     html += '  </div>';
 
@@ -1546,7 +1632,7 @@
         state.aumentoAbierto = state.aumentoAbierto === id ? null : id;
         if (state.aumentoAbierto) {
           var tAum = state.inquilinos.find(function (x) { return x.id === id; });
-          if (tAum && tipoAjuste(tAum) === 'ipc') cargarIPC();
+          if (tAum && tipoAjuste(tAum) === 'ipc' && indiceIPC(tAum) === 'nacional') cargarIPC();
         }
         render();
         break;
@@ -1568,6 +1654,7 @@
       }
       case 'mes-prev': state.mesActual = addMonths(state.mesActual, -1); asegurarMes(); render(); break;
       case 'mes-next': state.mesActual = addMonths(state.mesActual, 1); asegurarMes(); render(); break;
+      case 'ir-mes': state.mesActual = el.getAttribute('data-mes'); asegurarMes(); render(); break;
       case 'mes-hoy': state.mesActual = getHoy().todayKey; asegurarMes(); render(); break;
       case 'toggle-calendario':
         if (!state.mostrarCalendario) state.calendarioAno = Number(state.mesActual.split('-')[0]);
@@ -1613,7 +1700,7 @@
       case 'mostrar-form': state.mostrarForm = true; render(); break;
       case 'cerrar-form':
         state.mostrarForm = false;
-        state.nuevo = { nombre: '', propiedad: '', monto: '', conFactura: false, fechaIngreso: '', fechaFinContrato: '', tipoAjuste: '', ajusteCadaMeses: '', ultimoAjuste: '', porcentajeFijo: '' };
+        state.nuevo = { nombre: '', propiedad: '', monto: '', conFactura: false, fechaIngreso: '', fechaFinContrato: '', tipoAjuste: '', ajusteCadaMeses: '', ultimoAjuste: '', porcentajeFijo: '', indiceIPC: 'nacional' };
         render();
         break;
       case 'agregar': agregarInquilino(); break;
