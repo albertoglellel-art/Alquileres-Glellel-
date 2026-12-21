@@ -1264,13 +1264,13 @@
     var contratos = [];
     state.inquilinos.forEach(function (t) {
       var d = diasHasta(t.fechaFinContrato);
-      if (d !== null && d <= 60) contratos.push({ nombre: t.nombre, dias: d });
+      if (d !== null && d <= 60) contratos.push({ nombre: etiquetaInquilino(t), dias: d });
     });
     contratos.sort(function (a, b) { return a.dias - b.dias; });
     if (!vencidos.length && !contratos.length) return '';
     var html = '    <div class="atencion"><div class="atencion-t">Atencion</div>';
     if (vencidos.length) {
-      html += '<div class="atencion-item" style="color:var(--vencido)">Vencidos: ' + vencidos.map(function (f) { return escapeHtml(f.nombre); }).join(', ') + '</div>';
+      html += '<div class="atencion-item" style="color:var(--vencido)">Vencidos: ' + vencidos.map(function (f) { return escapeHtml(etiquetaInquilino(f)); }).join(', ') + '</div>';
     }
     contratos.slice(0, 4).forEach(function (c) {
       html += '<div class="atencion-item" style="color:' + (c.dias < 15 ? 'var(--vencido)' : 'var(--pendiente)') + '">' + escapeHtml(c.nombre) + ': ' +
@@ -1300,8 +1300,9 @@
       var x = idx * bw + bw * 0.14, w = bw * 0.72;
       var ht = d.total / max * ph, hc = Math.min(d.cobrado, d.total) / max * ph;
       var sel = d.mes === state.mesActual;
-      var corto = (d.total >= 1000000 ? (d.total / 1000000).toFixed(1).replace('.0', '') + 'M' : Math.round(d.total / 1000) + 'k');
-      svg += '<g data-action="ir-mes" data-mes="' + d.mes + '" class="gbar' + (sel ? ' gsel' : '') + '"><title>' + escapeHtml(formatMonthLabel(d.mes) + ': cobrado ' + formatARS(d.cobrado) + ' de ' + formatARS(d.total)) + '</title>';
+      var corto = (d.total >= 1000000 ? (d.total / 1000000).toFixed(1).replace('.0', '').replace('.', ',') + 'M' : Math.round(d.total / 1000) + 'k');
+      // Solo se puede tocar un mes con datos: abrir uno vacio lo crearia con todos los alquileres impagos
+      svg += '<g' + (state.meses[d.mes] ? ' data-action="ir-mes" data-mes="' + d.mes + '"' : '') + ' class="gbar' + (sel ? ' gsel' : '') + '"><title>' + escapeHtml(formatMonthLabel(d.mes) + ': cobrado ' + formatARS(d.cobrado) + ' de ' + formatARS(d.total)) + '</title>';
       svg += '<rect x="' + (idx * bw) + '" y="0" width="' + bw + '" height="' + H + '" fill="transparent"/>';
       if (d.total > 0) {
         svg += '<rect class="gtotal" x="' + x.toFixed(1) + '" y="' + (top + ph - ht).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + ht.toFixed(1) + '" rx="2"/>';
@@ -1382,7 +1383,7 @@
     filas.forEach(function (f) { cuentas[f.estado] = (cuentas[f.estado] || 0) + 1; });
     html += '    <div class="dash-hero">';
     html += '      <button type="button" class="stat-btn hero-btn' + (state.filtroEstado === 'pendiente' ? ' stat-btn-activo' : '') + '" data-action="filtrar-estado" data-filtro="pendiente">';
-    html += '        <div class="stat-label">Falta cobrar</div><div class="hero-value" style="color:' + (totales.totalPendiente > 0 ? 'var(--vencido)' : 'var(--pagado)') + '">' + (totales.totalPendiente > 0 ? formatARS(totales.totalPendiente) : 'Todo cobrado') + '</div>';
+    html += '        <div class="stat-label">Falta cobrar</div><div class="hero-value" style="color:' + (totales.totalPendiente > 0 ? 'var(--vencido)' : 'var(--pagado)') + '">' + (totales.totalPendiente > 0 || filas.length === 0 ? formatARS(totales.totalPendiente) : 'Todo cobrado') + '</div>';
     html += '      </button>';
     html += '    </div>';
     html += '    <div class="progreso-bar-track"><div class="progreso-bar-fill" style="width:' + pctCobrado + '%"></div></div>';

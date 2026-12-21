@@ -318,4 +318,4 @@ html[data-letra="grande"] .page { zoom: 1.2; }
 .gtotal { fill: var(--rule-strong); } .gcobrado { fill: var(--pagado); }
 .gval { font-family: var(--font-mono); font-size: 9px; fill: var(--ink-muted); }
 .glab { font-family: var(--font-mono); font-size: 10px; fill: var(--ink-muted); }
-.gbar { cursor: pointer; } .gsel .glab { fill: var(--ink); font-weight: 700; } .gsel .gval { fill: var(--ink); }
+.gbar[data-action] { cursor: pointer; } .gsel .glab { fill: var(--ink); font-weight: 700; } .gsel .gval { fill: var(--ink); }
