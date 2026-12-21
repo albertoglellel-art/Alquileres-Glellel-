@@ -88,7 +88,6 @@ h1.title { color: var(--ink); font-family: var(--font-display); font-size: 28px;
   background: var(--paper-card); border: 1px solid var(--rule); border-radius: 8px; padding: 16px; margin-bottom: 16px;
   box-shadow: var(--shadow-card);
   transition: background-color .2s ease, border-color .2s ease, box-shadow .2s ease;
-  position: sticky; top: 8px; z-index: 20;
 }
 
 .month-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
@@ -172,8 +171,8 @@ h1.title { color: var(--ink); font-family: var(--font-display); font-size: 28px;
 .row-summary:hover { box-shadow: var(--shadow-row-hover); }
 .row-main { min-width: 0; flex: 1; }
 .row-title { color: var(--ink); font-family: var(--font-display); font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.row-sub { color: var(--ink-muted); font-family: var(--font-mono); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.row-warning { font-size: 12px; font-family: var(--font-mono); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row-sub { color: var(--ink-muted); font-family: var(--font-mono); font-size: 13px; overflow-wrap: anywhere; line-height: 1.4; }
+.row-warning { font-size: 12px; font-family: var(--font-mono); margin-top: 2px; overflow-wrap: anywhere; line-height: 1.4; }
 
 .sello-btn { background: none; border: none; padding: 4px; cursor: pointer; flex-shrink: 0; border-radius: 6px; transition: background-color .15s; }
 .sello-btn:hover { background: var(--rule); }
