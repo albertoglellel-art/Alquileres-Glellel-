@@ -200,7 +200,7 @@
     expandedId: null,
     confirmDeleteId: null,
     mostrarForm: false,
-    nuevo: { nombre: '', propiedad: '', monto: '', conFactura: false, fechaIngreso: '', fechaFinContrato: '', tipoAjuste: '', ajusteCadaMeses: '', ultimoAjuste: '', porcentajeFijo: '' },
+    nuevo: { nombre: '', propiedad: '', monto: '', conFactura: false, fechaIngreso: '', fechaFinContrato: '', tipoAjuste: '', ajusteCadaMeses: '', ultimoAjuste: '', porcentajeFijo: '', indiceIPC: 'nacional' },
     editBuffer: {},
     historialAbierto: null,
     busqueda: '',
@@ -432,6 +432,8 @@
 
   // ---------- Aumentos (IPC, ICL o porcentaje fijo) ----------
   var TIPOS_AJUSTE = { ipc: 'IPC', icl: 'ICL', fijo: 'Porcentaje fijo' };
+  var INDICES_IPC = { nacional: 'IPC nacional (INDEC)', neuquen: 'IPC Neuquen' };
+  function indiceIPC(t) { return t.indiceIPC === 'neuquen' ? 'neuquen' : 'nacional'; }
   function tipoAjuste(t) {
     // Los alquileres cargados antes de tener tipo eran todos por IPC
     return t.tipoAjuste || (Number(t.ajusteCadaMeses) ? 'ipc' : '');
@@ -461,6 +463,7 @@
     var tipo = tipoAjuste(t);
     var cada = 'cada ' + t.ajusteCadaMeses + ' meses';
     if (tipo === 'fijo') return formatPct(Number(t.porcentajeFijo) || 0) + '% ' + cada;
+    if (tipo === 'ipc') return (indiceIPC(t) === 'neuquen' ? 'IPC Neuquen ' : 'IPC ') + cada;
     return (TIPOS_AJUSTE[tipo] || '') + ' ' + cada;
   }
   // Meses de IPC que se usan: los ultimos publicados antes del aumento.
@@ -501,7 +504,8 @@
     if (tipo === 'ipc') {
       var factor = 1, completos = true;
       var meses = mesesIPC(desde, Number(t.ajusteCadaMeses) || 0).map(function (m) {
-        var auto = variacionIPC(m);
+        // El IPC nacional se trae solo; el de Neuquen se carga a mano
+        var auto = indiceIPC(t) === 'nacional' ? variacionIPC(m) : null;
         var str = v['ipc-' + m] != null ? v['ipc-' + m] : (auto != null ? numeroDecimalTexto(auto) : '');
         if (String(str).trim() === '') completos = false;
         else factor *= 1 + parseMonto(str) / 100;
@@ -533,15 +537,15 @@
     var pct = calc.pct;
     var base = montoBaseAjuste(t, desde);
     var nuevo = Math.round(base * (1 + pct / 100));
-    if (!confirm('Aplicar aumento de ' + formatPct(pct) + '% (' + TIPOS_AJUSTE[calc.tipo] + ') a ' + etiquetaInquilino(t) + '?\n' + formatARS(base) + ' -> ' + formatARS(nuevo) + ' desde ' + formatMonthLabel(desde) + '.')) return;
+    if (!confirm('Aplicar aumento de ' + formatPct(pct) + '% (' + (calc.tipo === 'ipc' ? INDICES_IPC[indiceIPC(t)] : TIPOS_AJUSTE[calc.tipo]) + ') a ' + etiquetaInquilino(t) + '?\n' + formatARS(base) + ' -> ' + formatARS(nuevo) + ' desde ' + formatMonthLabel(desde) + '.')) return;
     var detalle = calc.tipo === 'ipc'
-      ? calc.meses.map(function (m) { return formatMonthLabel(m.mes) + ' ' + m.valor + '%'; }).join(', ')
+      ? INDICES_IPC[indiceIPC(t)] + ': ' + calc.meses.map(function (m) { return formatMonthLabel(m.mes) + ' ' + m.valor + '%'; }).join(', ')
       : (calc.tipo === 'icl' ? 'ICL ' + calc.ini + ' -> ' + calc.fin : formatPct(pct) + '% fijo');
     state.inquilinos = state.inquilinos.map(function (x) {
       if (x.id !== id) return x;
       return Object.assign({}, x, {
         ultimoAjuste: desde,
-        ajustes: (x.ajustes || []).concat([{ desde: desde, monto: nuevo, pct: Math.round(pct * 100) / 100, tipo: calc.tipo, detalle: detalle, fecha: hoyISO(), por: primerNombre() }])
+        ajustes: (x.ajustes || []).concat([{ desde: desde, monto: nuevo, pct: Math.round(pct * 100) / 100, tipo: calc.tipo, indice: calc.tipo === 'ipc' ? indiceIPC(t) : null, detalle: detalle, fecha: hoyISO(), por: primerNombre() }])
       });
     });
     state.meses = Object.assign({}, state.meses);
@@ -737,7 +741,8 @@
       tipoAjuste: inquilino ? tipoAjuste(inquilino) : '',
       ajusteCadaMeses: inquilino && inquilino.ajusteCadaMeses ? String(inquilino.ajusteCadaMeses) : '',
       ultimoAjuste: (inquilino && inquilino.ultimoAjuste) || '',
-      porcentajeFijo: inquilino && Number(inquilino.porcentajeFijo) ? numeroDecimalTexto(inquilino.porcentajeFijo) : ''
+      porcentajeFijo: inquilino && Number(inquilino.porcentajeFijo) ? numeroDecimalTexto(inquilino.porcentajeFijo) : '',
+      indiceIPC: inquilino ? indiceIPC(inquilino) : 'nacional'
     };
     state.expandedId = state.expandedId === fila.id ? null : fila.id;
     state.confirmDeleteId = null;
@@ -775,7 +780,8 @@
         tipoAjuste: buf.tipoAjuste || '',
         ajusteCadaMeses: buf.tipoAjuste ? (Number(buf.ajusteCadaMeses) || 0) : 0,
         ultimoAjuste: buf.ultimoAjuste || '',
-        porcentajeFijo: buf.tipoAjuste === 'fijo' ? (parseMonto(buf.porcentajeFijo) || 0) : 0
+        porcentajeFijo: buf.tipoAjuste === 'fijo' ? (parseMonto(buf.porcentajeFijo) || 0) : 0,
+        indiceIPC: buf.indiceIPC === 'neuquen' ? 'neuquen' : 'nacional'
       });
     });
     guardarDatos();
@@ -842,6 +848,7 @@
       tipoAjuste: state.nuevo.tipoAjuste || '',
       ajusteCadaMeses: state.nuevo.tipoAjuste ? (Number(state.nuevo.ajusteCadaMeses) || 0) : 0,
       porcentajeFijo: state.nuevo.tipoAjuste === 'fijo' ? (parseMonto(state.nuevo.porcentajeFijo) || 0) : 0,
+      indiceIPC: state.nuevo.indiceIPC === 'neuquen' ? 'neuquen' : 'nacional',
       ultimoAjuste: state.nuevo.ultimoAjuste || (state.nuevo.fechaIngreso ? state.nuevo.fechaIngreso.slice(0, 7) : '')
     };
     state.inquilinos = state.inquilinos.concat([nuevoInquilino]);
@@ -855,7 +862,7 @@
       state.meses[k][id] = Object.assign({}, nextRm[id]);
     });
     guardarDatos();
-    state.nuevo = { nombre: '', propiedad: '', monto: '', conFactura: false, fechaIngreso: '', fechaFinContrato: '', tipoAjuste: '', ajusteCadaMeses: '', ultimoAjuste: '', porcentajeFijo: '' };
+    state.nuevo = { nombre: '', propiedad: '', monto: '', conFactura: false, fechaIngreso: '', fechaFinContrato: '', tipoAjuste: '', ajusteCadaMeses: '', ultimoAjuste: '', porcentajeFijo: '', indiceIPC: 'nacional' };
     state.mostrarForm = false;
     render();
   }
@@ -1102,7 +1109,7 @@
   function renderCamposAjuste(scope, idAttr, valores, focusPrefix) {
     var tipo = valores.tipoAjuste || '';
     var tipos = [['', 'Sin aumento'], ['ipc', 'IPC'], ['icl', 'ICL'], ['fijo', 'Porcentaje fijo']];
-    var frecuencias = [['', 'Elegir...'], ['3', 'Cada 3 meses'], ['4', 'Cada 4 meses'], ['6', 'Cada 6 meses'], ['12', 'Cada 12 meses']];
+    var frecuencias = [['', 'Elegir...'], ['1', 'Todos los meses'], ['2', 'Cada 2 meses'], ['3', 'Cada 3 meses'], ['4', 'Cada 4 meses'], ['6', 'Cada 6 meses'], ['12', 'Cada 12 meses']];
     var cada = String(valores.ajusteCadaMeses || '');
     function select(field, opciones, actual) {
       return '<select data-scope="' + scope + '"' + idAttr + ' data-field="' + field + '" data-focus-key="' + focusPrefix + field + '">' +
@@ -1116,6 +1123,9 @@
     if (tipo) {
       html += '    <div class="field-2col">';
       html += '      <div><div class="field-label">Ultimo aumento</div><input type="month" placeholder="AAAA-MM" value="' + escapeHtml(valores.ultimoAjuste || '') + '" data-scope="' + scope + '"' + idAttr + ' data-field="ultimoAjuste" data-focus-key="' + focusPrefix + 'ultimoAjuste"></div>';
+      if (tipo === 'ipc') {
+        html += '      <div><div class="field-label">Indice</div>' + select('indiceIPC', [['nacional', 'Nacional (INDEC)'], ['neuquen', 'Neuquen']], valores.indiceIPC === 'neuquen' ? 'neuquen' : 'nacional') + '</div>';
+      }
       if (tipo === 'fijo') {
         html += '      <div><div class="field-label">Porcentaje</div><input type="text" inputmode="decimal" placeholder="% (ej: 10)" value="' + escapeHtml(valores.porcentajeFijo || '') + '" data-scope="' + scope + '"' + idAttr + ' data-field="porcentajeFijo" data-focus-key="' + focusPrefix + 'porcentajeFijo"></div>';
       }
@@ -1187,16 +1197,19 @@
     var base = montoBaseAjuste(t, desde);
     var html = '<div class="calc-aumento">';
     if (calc.tipo === 'ipc') {
-      if (state.ipcEstado === 'cargando') {
+      var esNeuquen = indiceIPC(t) === 'neuquen';
+      if (esNeuquen) {
+        html += '<div class="iva-hint">IPC Neuquen: carga la variacion mensual de cada mes que publica la Direccion Provincial de Estadistica y Censos de Neuquen.</div>';
+      } else if (state.ipcEstado === 'cargando') {
         html += '<div class="iva-hint">Buscando el IPC del INDEC...</div>';
       } else {
-        html += '<div class="iva-hint">Variacion mensual del IPC (INDEC) de cada mes. Revisala con lo que publico el INDEC y corregila si hace falta.</div>';
+        html += '<div class="iva-hint">Variacion mensual del IPC nacional (INDEC) de cada mes. Revisala con lo que publico el INDEC y corregila si hace falta.</div>';
       }
       calc.meses.forEach(function (m) {
         html += '<div class="ipc-mes"><span>' + escapeHtml(formatMonthLabel(m.mes)) + '</span>' + inputAumento(t, 'ipc-' + m.mes, m.valor, '%') + '<span>%</span></div>';
       });
       var faltan = calc.meses.filter(function (m) { return m.auto == null; }).length;
-      if (state.ipcEstado !== 'cargando' && faltan > 0) {
+      if (!esNeuquen && state.ipcEstado !== 'cargando' && faltan > 0) {
         html += '<div class="iva-hint">' + (state.ipcEstado === 'error' ? 'No pude traer el IPC automaticamente.' : 'Algun mes todavia no esta publicado o la fuente esta atrasada.') + ' Completa a mano los que faltan.</div>';
       }
     } else if (calc.tipo === 'icl') {
@@ -1546,7 +1559,7 @@
         state.aumentoAbierto = state.aumentoAbierto === id ? null : id;
         if (state.aumentoAbierto) {
           var tAum = state.inquilinos.find(function (x) { return x.id === id; });
-          if (tAum && tipoAjuste(tAum) === 'ipc') cargarIPC();
+          if (tAum && tipoAjuste(tAum) === 'ipc' && indiceIPC(tAum) === 'nacional') cargarIPC();
         }
         render();
         break;
@@ -1613,7 +1626,7 @@
       case 'mostrar-form': state.mostrarForm = true; render(); break;
       case 'cerrar-form':
         state.mostrarForm = false;
-        state.nuevo = { nombre: '', propiedad: '', monto: '', conFactura: false, fechaIngreso: '', fechaFinContrato: '', tipoAjuste: '', ajusteCadaMeses: '', ultimoAjuste: '', porcentajeFijo: '' };
+        state.nuevo = { nombre: '', propiedad: '', monto: '', conFactura: false, fechaIngreso: '', fechaFinContrato: '', tipoAjuste: '', ajusteCadaMeses: '', ultimoAjuste: '', porcentajeFijo: '', indiceIPC: 'nacional' };
         render();
         break;
       case 'agregar': agregarInquilino(); break;
