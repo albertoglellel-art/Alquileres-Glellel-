@@ -294,3 +294,28 @@ html[data-letra="grande"] .page { zoom: 1.2; }
 
 /* Acciones del pie */
 .acciones-grid { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; }
+
+/* dashboard */
+.dash-hero { padding-top: 12px; border-top: 1px solid var(--rule); }
+.hero-btn { margin: 0; padding: 6px 8px; border-color: var(--rule-strong); }
+.hero-value { font-family: var(--font-mono); font-size: 28px; font-weight: 700; line-height: 1.1; word-break: break-word; }
+.dash-hero + .progreso-bar-track { margin-top: 8px; }
+.stats { grid-template-columns: 1fr 1fr; border-top: none; padding-top: 12px; }
+.stats .stat-btn { margin: 0; padding: 6px 8px; }
+.cuentas-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.cnt { font-family: var(--font-mono); font-size: 11px; padding: 2px 8px; border-radius: 10px; border: 1px solid currentColor; }
+.cnt-pagado { color: var(--pagado); } .cnt-parcial, .cnt-pendiente { color: var(--pendiente); } .cnt-vencido { color: var(--vencido); }
+.filtro-activo { margin-top: 8px; font-size: 12px; color: var(--ink-muted); font-family: var(--font-mono); }
+.atencion { margin-top: 12px; padding: 8px 10px; border: 1px solid var(--rule-strong); border-radius: 6px; }
+.atencion-t { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-muted); margin-bottom: 4px; }
+.atencion-item { font-size: 13px; padding: 2px 0; }
+.grafico { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--rule); }
+.grafico-t { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-muted); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px; }
+.leyenda { text-transform: none; letter-spacing: 0; }
+.lg { display: inline-block; width: 8px; height: 8px; margin: 0 3px 0 6px; border-radius: 2px; }
+.lg-cob { background: var(--pagado); } .lg-tot { background: var(--rule-strong); }
+.grafico-svg { width: 100%; height: auto; display: block; margin-top: 6px; }
+.gtotal { fill: var(--rule-strong); } .gcobrado { fill: var(--pagado); }
+.gval { font-family: var(--font-mono); font-size: 9px; fill: var(--ink-muted); }
+.glab { font-family: var(--font-mono); font-size: 10px; fill: var(--ink-muted); }
+.gbar { cursor: pointer; } .gsel .glab { fill: var(--ink); font-weight: 700; } .gsel .gval { fill: var(--ink); }

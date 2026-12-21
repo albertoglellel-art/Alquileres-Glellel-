@@ -1259,6 +1259,61 @@
     return html;
   }
 
+  function renderAtencion(filas) {
+    var vencidos = filas.filter(function (f) { return f.estado === 'vencido'; });
+    var contratos = [];
+    state.inquilinos.forEach(function (t) {
+      var d = diasHasta(t.fechaFinContrato);
+      if (d !== null && d <= 60) contratos.push({ nombre: t.nombre, dias: d });
+    });
+    contratos.sort(function (a, b) { return a.dias - b.dias; });
+    if (!vencidos.length && !contratos.length) return '';
+    var html = '    <div class="atencion"><div class="atencion-t">Atencion</div>';
+    if (vencidos.length) {
+      html += '<div class="atencion-item" style="color:var(--vencido)">Vencidos: ' + vencidos.map(function (f) { return escapeHtml(f.nombre); }).join(', ') + '</div>';
+    }
+    contratos.slice(0, 4).forEach(function (c) {
+      html += '<div class="atencion-item" style="color:' + (c.dias < 15 ? 'var(--vencido)' : 'var(--pendiente)') + '">' + escapeHtml(c.nombre) + ': ' +
+        (c.dias < 0 ? 'contrato vencido' : (c.dias === 0 ? 'contrato vence hoy' : 'contrato vence en ' + c.dias + ' dias')) + '</div>';
+    });
+    if (contratos.length > 4) html += '<div class="atencion-item" style="color:var(--ink-muted)">y ' + (contratos.length - 4) + ' contratos mas</div>';
+    return html + '</div>\n';
+  }
+
+  function renderGrafico() {
+    var N = 8;
+    var hist = {};
+    historicoMensual().forEach(function (d) { hist[d.mes] = d; });
+    var meses = [];
+    for (var i = N - 1; i >= 0; i--) meses.push(addMonths(state.mesActual, -i));
+    var datos = meses.map(function (k) {
+      var d = hist[k];
+      var cobrado = d ? d.totalCobrado : 0;
+      var total = d ? d.totalCobrado + d.totalPendiente : 0;
+      return { mes: k, cobrado: cobrado, total: total };
+    });
+    var max = Math.max.apply(null, datos.map(function (d) { return d.total; }));
+    if (!(max > 0)) return '';
+    var W = 320, H = 130, top = 16, bottom = 22, ph = H - top - bottom, bw = W / N;
+    var svg = '<svg class="grafico-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Cobrado contra total a cobrar de los ultimos ' + N + ' meses">';
+    datos.forEach(function (d, idx) {
+      var x = idx * bw + bw * 0.14, w = bw * 0.72;
+      var ht = d.total / max * ph, hc = Math.min(d.cobrado, d.total) / max * ph;
+      var sel = d.mes === state.mesActual;
+      var corto = (d.total >= 1000000 ? (d.total / 1000000).toFixed(1).replace('.0', '') + 'M' : Math.round(d.total / 1000) + 'k');
+      svg += '<g data-action="ir-mes" data-mes="' + d.mes + '" class="gbar' + (sel ? ' gsel' : '') + '"><title>' + escapeHtml(formatMonthLabel(d.mes) + ': cobrado ' + formatARS(d.cobrado) + ' de ' + formatARS(d.total)) + '</title>';
+      svg += '<rect x="' + (idx * bw) + '" y="0" width="' + bw + '" height="' + H + '" fill="transparent"/>';
+      if (d.total > 0) {
+        svg += '<rect class="gtotal" x="' + x.toFixed(1) + '" y="' + (top + ph - ht).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + ht.toFixed(1) + '" rx="2"/>';
+        svg += '<rect class="gcobrado" x="' + x.toFixed(1) + '" y="' + (top + ph - hc).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + hc.toFixed(1) + '" rx="2"/>';
+        svg += '<text class="gval" x="' + (idx * bw + bw / 2).toFixed(1) + '" y="' + (top + ph - ht - 4).toFixed(1) + '" text-anchor="middle">' + corto + '</text>';
+      }
+      svg += '<text class="glab" x="' + (idx * bw + bw / 2).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="middle">' + MESES_NOMBRE[Number(d.mes.split('-')[1]) - 1].slice(0, 3) + '</text></g>';
+    });
+    svg += '</svg>';
+    return '<div class="grafico"><div class="grafico-t">Ultimos ' + N + ' meses <span class="leyenda"><i class="lg lg-cob"></i>cobrado <i class="lg lg-tot"></i>a cobrar</span></div>' + svg + '</div>';
+  }
+
   function renderApp() {
     if (CONFIG_NUBE && !NUBE) {
       return '<div class="cargando">No se pudo conectar. Revisa internet y volve a abrir la app.</div>';
@@ -1322,20 +1377,36 @@
     html += '      <button type="button" class="icon-btn" data-action="mes-next" aria-label="Mes siguiente">' + ICON_CHEVRON_RIGHT + '</button>';
     html += '    </div>';
     if (state.mostrarCalendario) html += renderCalendarioPicker();
+    var pctCobrado = totales.totalACobrar > 0 ? Math.round((totales.totalCobrado / totales.totalACobrar) * 100) : 0;
+    var cuentas = { pagado: 0, parcial: 0, pendiente: 0, vencido: 0 };
+    filas.forEach(function (f) { cuentas[f.estado] = (cuentas[f.estado] || 0) + 1; });
+    html += '    <div class="dash-hero">';
+    html += '      <button type="button" class="stat-btn hero-btn' + (state.filtroEstado === 'pendiente' ? ' stat-btn-activo' : '') + '" data-action="filtrar-estado" data-filtro="pendiente">';
+    html += '        <div class="stat-label">Falta cobrar</div><div class="hero-value" style="color:' + (totales.totalPendiente > 0 ? 'var(--vencido)' : 'var(--pagado)') + '">' + (totales.totalPendiente > 0 ? formatARS(totales.totalPendiente) : 'Todo cobrado') + '</div>';
+    html += '      </button>';
+    html += '    </div>';
+    html += '    <div class="progreso-bar-track"><div class="progreso-bar-fill" style="width:' + pctCobrado + '%"></div></div>';
+    html += '    <div class="progreso-label">' + pctCobrado + '% cobrado este mes</div>';
     html += '    <div class="stats">';
     html += '      <button type="button" class="stat-btn' + (!state.filtroEstado ? ' stat-btn-activo' : '') + '" data-action="filtrar-estado" data-filtro="">';
-    html += '        <div class="stat-label">A cobrar</div><div class="stat-value" style="color:var(--ink)">' + formatARS(totales.totalACobrar) + '</div>';
+    html += '        <div class="stat-label">A cobrar (todos)</div><div class="stat-value" style="color:var(--ink)">' + formatARS(totales.totalACobrar) + '</div>';
     html += '      </button>';
     html += '      <button type="button" class="stat-btn' + (state.filtroEstado === 'pagado' ? ' stat-btn-activo' : '') + '" data-action="filtrar-estado" data-filtro="pagado">';
     html += '        <div class="stat-label">Cobrado</div><div class="stat-value" style="color:var(--pagado)">' + formatARS(totales.totalCobrado) + '</div>';
     html += '      </button>';
-    html += '      <button type="button" class="stat-btn' + (state.filtroEstado === 'pendiente' ? ' stat-btn-activo' : '') + '" data-action="filtrar-estado" data-filtro="pendiente">';
-    html += '        <div class="stat-label">Pendiente</div><div class="stat-value" style="color:' + (totales.totalPendiente > 0 ? 'var(--vencido)' : 'var(--ink-muted)') + '">' + formatARS(totales.totalPendiente) + '</div>';
-    html += '      </button>';
     html += '    </div>';
-    var pctCobrado = totales.totalACobrar > 0 ? Math.round((totales.totalCobrado / totales.totalACobrar) * 100) : 0;
-    html += '    <div class="progreso-bar-track"><div class="progreso-bar-fill" style="width:' + pctCobrado + '%"></div></div>';
-    html += '    <div class="progreso-label">' + pctCobrado + '% cobrado este mes</div>';
+    if (filas.length > 0) {
+      var chips = [];
+      if (cuentas.pagado) chips.push('<span class="cnt cnt-pagado">' + cuentas.pagado + ' pagado' + (cuentas.pagado > 1 ? 's' : '') + '</span>');
+      if (cuentas.parcial) chips.push('<span class="cnt cnt-parcial">' + cuentas.parcial + ' parcial' + (cuentas.parcial > 1 ? 'es' : '') + '</span>');
+      if (cuentas.pendiente) chips.push('<span class="cnt cnt-pendiente">' + cuentas.pendiente + ' pendiente' + (cuentas.pendiente > 1 ? 's' : '') + '</span>');
+      if (cuentas.vencido) chips.push('<span class="cnt cnt-vencido">' + cuentas.vencido + ' vencido' + (cuentas.vencido > 1 ? 's' : '') + '</span>');
+      html += '    <div class="cuentas-row">' + chips.join('') + '</div>';
+    }
+    if (state.filtroEstado) {
+      html += '    <div class="filtro-activo">Mostrando: ' + (state.filtroEstado === 'pagado' ? 'solo cobrados' : 'solo lo que falta cobrar') + ' <button type="button" class="link-btn" data-action="filtrar-estado" data-filtro="">ver todos</button></div>';
+    }
+    html += renderAtencion(filas);
     var netoMes = filas.reduce(function (s, f) { return s + (Number(f.monto) || 0); }, 0);
     var ivaMes = filas.filter(function (f) { return f.conFactura; }).reduce(function (s, f) { return s + (Number(f.monto) || 0) * 0.21; }, 0);
     if (ivaMes > 0) {
@@ -1344,7 +1415,8 @@
     var anioActual = state.mesActual.split('-')[0];
     var totAnio = totalesAnio(anioActual);
     html += '    <div class="anio-resumen">Acumulado ' + anioActual + ': <strong style="color:var(--pagado)">' + formatARS(totAnio.totalCobrado) + '</strong> cobrados</div>';
-    html += '    <button type="button" class="historial-toggle" style="margin-top:10px" data-action="toggle-historico">' + (state.mostrarHistorico ? 'Ocultar historico mensual' : 'Ver historico mensual') + '</button>';
+    html += '    ' + renderGrafico();
+    html += '    <button type="button" class="historial-toggle" style="margin-top:10px" data-action="toggle-historico">' + (state.mostrarHistorico ? 'Ocultar detalle por mes' : 'Ver detalle por mes') + '</button>';
     if (state.mostrarHistorico) html += renderHistorico();
     html += '  </div>';
 
@@ -1581,6 +1653,7 @@
       }
       case 'mes-prev': state.mesActual = addMonths(state.mesActual, -1); asegurarMes(); render(); break;
       case 'mes-next': state.mesActual = addMonths(state.mesActual, 1); asegurarMes(); render(); break;
+      case 'ir-mes': state.mesActual = el.getAttribute('data-mes'); asegurarMes(); render(); break;
       case 'mes-hoy': state.mesActual = getHoy().todayKey; asegurarMes(); render(); break;
       case 'toggle-calendario':
         if (!state.mostrarCalendario) state.calendarioAno = Number(state.mesActual.split('-')[0]);

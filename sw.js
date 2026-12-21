@@ -1,10 +1,10 @@
-var CACHE_NAME = 'alquileres-v15';
+var CACHE_NAME = 'alquileres-v16';
 var ASSETS = [
   './',
   './index.html',
-  './style.css?v=15',
-  './app.js?v=15',
-  './firebase-config.js?v=15',
+  './style.css?v=16',
+  './app.js?v=16',
+  './firebase-config.js?v=16',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
